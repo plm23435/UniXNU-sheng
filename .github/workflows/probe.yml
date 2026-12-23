@@ -1,8 +1,11 @@
 name: probe
-on: workflow_dispatch:
+
+on:
+  workflow_dispatch:
+
 jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
       - name: hello
-        run: echo "runner acquired: $(uname -a)"
+        run: echo "runner acquired"
