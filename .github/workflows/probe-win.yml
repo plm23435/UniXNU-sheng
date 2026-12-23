@@ -1,11 +1,10 @@
 name: probe-win
 
-on:
-  workflow_dispatch:
+on: push
 
 jobs:
   probe:
     runs-on: windows-latest
     steps:
       - name: hello
-        run: echo "runner acquired"
+        run: echo "windows runner acquired"
