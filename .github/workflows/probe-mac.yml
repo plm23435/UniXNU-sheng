@@ -1,7 +1,6 @@
 name: probe-mac
 
-on:
-  workflow_dispatch:
+on: push
 
 jobs:
   probe:
@@ -10,7 +9,7 @@ jobs:
       max-parallel: 3
       matrix:
         label: [macos-26, macos-26-intel, macos-15-intel]
-    runs-on: ${{ matrix.label }}
+    runs-on: $LABEL_PLACEHOLDER
     steps:
       - name: whoami
         run: |
