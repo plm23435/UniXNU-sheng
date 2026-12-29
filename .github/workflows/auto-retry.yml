@@ -20,30 +20,32 @@ jobs:
           HOURS: ${{ inputs.hours }}
         run: |
           set -u
-          START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          LANES="package-w2.yml package-w3.yml package-w4.yml package-w5.yml package-with-userdata.yml"
           END=$(( $(date +%s) + ${HOURS:-5}*3600 ))
-          echo "start $START"
+          echo "start $(date -u +%H:%M:%S)"
           while [ "$(date +%s)" -lt "$END" ]; do
-            for lane in package-w2.yml package-w3.yml package-w4.yml package-w5.yml package-with-userdata.yml; do
-              S=$(gh run list --repo "$REPO" --workflow "$lane" --limit 20 --json databaseId,status,conclusion,createdAt --jq --arg s "$START" '[.[]|select(.createdAt>=$s)] as $r | "\([$r[]|select(.conclusion=="success")]|length) \([$r[]|select(.status=="queued" or .status=="in_progress")]|length) \(([$r[]|select(.conclusion=="success")][0].databaseId) // 0)"' 2>/dev/null || echo "0 0 0")
-              OK=$(echo "$S" | cut -d" " -f1)
-              ACT=$(echo "$S" | cut -d" " -f2)
-              RID=$(echo "$S" | cut -d" " -f3)
-              if [ "${OK:-0}" -gt 0 ]; then
-                echo "SUCCESS $lane run $RID"
+            for lane in $LANES; do
+              ACT=$(gh run list --repo "$REPO" --workflow "$lane" --limit 8 --json status | grep -c -E '"(queued|in_progress|requested|waiting|pending)"' || true)
+              if [ "${ACT:-0}" -gt 0 ]; then
+                echo "$lane busy $ACT"
+              else
+                echo "dispatch $lane"
+                gh workflow run "$lane" --repo "$REPO" --ref main -f os=macos -f page_size=16k -f ram=12gb -f init_data=true || echo "dispatch failed $lane"
+                sleep 10
+              fi
+            done
+            for lane in $LANES; do
+              RID=$(gh run list --repo "$REPO" --workflow "$lane" --limit 8 --json databaseId,conclusion --jq '[.[]|select(.conclusion=="success")][0].databaseId // 0' 2>/dev/null || echo 0)
+              if [ "${RID:-0}" != "0" ]; then
+                echo "SUCCESS $lane $RID"
                 rm -rf dl && mkdir dl
                 gh run download "$RID" --repo "$REPO" -D dl || echo "download failed"
                 TAG="auto-$(date -u +%Y%m%d-%H%M)"
                 find dl -type f -size +1800M -print0 | while IFS= read -r -d "" f; do split -b 1800M -d -a 2 "$f" "$f.part" && rm "$f"; done
-                gh release create "$TAG" --repo "$REPO" --title "sheng macOS images $TAG" --notes "auto from run $RID" $(find dl -type f) && echo "release $TAG ok"
+                gh release create "$TAG" --repo "$REPO" --title "sheng macOS images $TAG" --notes "from run $RID" $(find dl -type f) && echo "release $TAG ok"
                 exit 0
               fi
-              if [ "${ACT:-0}" -gt 0 ]; then echo "$lane busy $ACT"; continue; fi
-              echo "dispatch $lane"
-              gh workflow run "$lane" --repo "$REPO" --ref main -f os=macos -f page_size=16k -f ram=12gb -f init_data=true || echo "dispatch $lane failed"
-              sleep 15
             done
-            sleep 240
+            sleep 120
           done
           echo "budget exhausted"
-          exit 0
